@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Data;
+using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using Pure.Primitives.Abstractions.Bool;
 using Pure.Primitives.Abstractions.String;
@@ -11,11 +13,35 @@ using Pure.RelationalSchema.Storage.Abstractions;
 
 namespace Pure.RelationalSchema.Storage.PostgreSQL.Upserting;
 
+/// <summary>
+/// The stored rows of a table after its upserts. The upserts run as one command the
+/// first time any member is read: synchronously through the synchronous members and
+/// with <see cref="DbCommand.ExecuteNonQueryAsync(CancellationToken)"/> through
+/// <see cref="GetAsyncEnumerator"/> when the connection is a
+/// <see cref="DbConnection"/> (synchronously otherwise), on the first
+/// <see cref="IAsyncEnumerator{T}.MoveNextAsync"/>. A run that completes is not
+/// repeated, whichever path made it; a run that fails or is cancelled is not
+/// recorded, so the next read runs the command again.
+/// </summary>
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The semaphore never creates its wait handle, so it holds nothing "
+        + "to dispose."
+)]
 internal sealed record PostgreSqlStoredTableDataSetWithUpsertedRows : IStoredTableDataSet
 {
     private readonly IStoredTableDataSet _dataSet;
 
-    private readonly Lazy<IBool> _rowsUpserted;
+    private readonly IDbConnection _connection;
+
+    private readonly IString _schemaName;
+
+    private readonly IEnumerable<IGrouping<IEnumerable<IColumn>, IRow>> _rows;
+
+    private readonly SemaphoreSlim _upserting;
+
+    private bool _upserted;
 
     public PostgreSqlStoredTableDataSetWithUpsertedRows(
         IStoredTableDataSet dataSet,
@@ -25,59 +51,35 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpsertedRows : IStoredTab
     )
     {
         _dataSet = dataSet;
-        _rowsUpserted = new Lazy<IBool>(() =>
-        {
-            IEnumerable<IString> statements =
-            [
-                .. rows
-                    // The key is checked even when the grouping has no rows.
-                    .Where(group =>
-                        new KeyOfTable(new NonEmptyKey(group.Key), dataSet.TableSchema)
-                            .Any()
-                    )
-                    .Where(group => group.Any())
-                    .Select(group => new MergeStatement(
-                        dataSet.TableSchema,
-                        schemaName,
-                        group
-                    )),
-            ];
-
-            if (!statements.Any())
-            {
-                return new True();
-            }
-
-            using IDbCommand command = connection.CreateCommand();
-            command.CommandText = new WhitespaceJoinedString(statements).TextValue;
-            _ = command.ExecuteNonQuery();
-            return new True();
-        });
+        _connection = connection;
+        _schemaName = schemaName;
+        _rows = rows;
+        _upserting = new SemaphoreSlim(1, 1);
     }
 
     public ITable TableSchema =>
-        _rowsUpserted.Value.BoolValue
+        Upserted().BoolValue
             ? _dataSet.TableSchema
             : throw new ArgumentException("Value was not upserted.");
 
     public Type ElementType =>
-        _rowsUpserted.Value.BoolValue
+        Upserted().BoolValue
             ? _dataSet.ElementType
             : throw new ArgumentException("Value was not upserted.");
 
     public Expression Expression =>
-        _rowsUpserted.Value.BoolValue
+        Upserted().BoolValue
             ? _dataSet.Expression
             : throw new ArgumentException("Value was not upserted.");
 
     public IQueryProvider Provider =>
-        _rowsUpserted.Value.BoolValue
+        Upserted().BoolValue
             ? _dataSet.Provider
             : throw new ArgumentException("Value was not upserted.");
 
     public IEnumerator<IRow> GetEnumerator()
     {
-        return _rowsUpserted.Value.BoolValue
+        return Upserted().BoolValue
             ? _dataSet.GetEnumerator()
             : throw new ArgumentException("Value was not upserted.");
     }
@@ -87,12 +89,92 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpsertedRows : IStoredTab
         return GetEnumerator();
     }
 
-    public IAsyncEnumerator<IRow> GetAsyncEnumerator(
+    public async IAsyncEnumerator<IRow> GetAsyncEnumerator(
         CancellationToken cancellationToken = default
     )
     {
-        return _rowsUpserted.Value.BoolValue
+        await using IAsyncEnumerator<IRow> rows = (
+            await UpsertedAsync(cancellationToken)
+        ).BoolValue
             ? _dataSet.GetAsyncEnumerator(cancellationToken)
             : throw new ArgumentException("Value was not upserted.");
+        while (await rows.MoveNextAsync())
+        {
+            yield return rows.Current;
+        }
+    }
+
+    private IBool Upserted()
+    {
+        _upserting.Wait();
+        try
+        {
+            if (!_upserted)
+            {
+                IString statements = Statements();
+                if (statements.TextValue.Length > 0)
+                {
+                    using IDbCommand command = _connection.CreateCommand();
+                    command.CommandText = statements.TextValue;
+                    _ = command.ExecuteNonQuery();
+                }
+
+                _upserted = true;
+            }
+        }
+        finally
+        {
+            _ = _upserting.Release();
+        }
+
+        return new True();
+    }
+
+    private async Task<IBool> UpsertedAsync(CancellationToken cancellationToken)
+    {
+        if (_connection is not DbConnection connection)
+        {
+            return Upserted();
+        }
+
+        await _upserting.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_upserted)
+            {
+                IString statements = Statements();
+                if (statements.TextValue.Length > 0)
+                {
+                    await using DbCommand command = connection.CreateCommand();
+                    command.CommandText = statements.TextValue;
+                    _ = await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                _upserted = true;
+            }
+        }
+        finally
+        {
+            _ = _upserting.Release();
+        }
+
+        return new True();
+    }
+
+    private IString Statements()
+    {
+        return new WhitespaceJoinedString(
+            _rows
+                // The key is checked even when the grouping has no rows.
+                .Where(group =>
+                    new KeyOfTable(new NonEmptyKey(group.Key), _dataSet.TableSchema).Any()
+                )
+                .Where(group => group.Any())
+                .Select(group => new MergeStatement(
+                    _dataSet.TableSchema,
+                    _schemaName,
+                    group
+                ))
+        );
     }
 }

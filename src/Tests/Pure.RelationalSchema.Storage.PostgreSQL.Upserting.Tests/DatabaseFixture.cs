@@ -138,6 +138,21 @@ public sealed record DatabaseFixture : IDisposable
         return rows;
     }
 
+    /// <summary>
+    /// A new connection whose open transaction holds an exclusive lock on the table,
+    /// so every other statement over it waits until the connection is disposed.
+    /// </summary>
+    public IDbConnection Locking(ITable table)
+    {
+        IDbConnection connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        connection.Open();
+        Execute(
+            connection,
+            $"BEGIN; LOCK TABLE {QualifiedName(table)} IN ACCESS EXCLUSIVE MODE;"
+        );
+        return connection;
+    }
+
     public void Dispose()
     {
         Connection.Dispose();
@@ -174,7 +189,12 @@ public sealed record DatabaseFixture : IDisposable
 
     private void Execute(string sql)
     {
-        using IDbCommand command = Connection.CreateCommand();
+        Execute(Connection, sql);
+    }
+
+    private static void Execute(IDbConnection connection, string sql)
+    {
+        using IDbCommand command = connection.CreateCommand();
         command.CommandText = sql;
         _ = command.ExecuteNonQuery();
     }
