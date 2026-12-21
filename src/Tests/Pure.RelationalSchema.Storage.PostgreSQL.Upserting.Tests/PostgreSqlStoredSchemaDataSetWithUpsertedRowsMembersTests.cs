@@ -73,6 +73,44 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsMembersTests
     }
 
     [Fact]
+    public void GroupingsOfSameTableBecomeOneEntry()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable table = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([table, table])
+            );
+
+        Assert.Same(table, Assert.Single(dataSet.Keys));
+        Assert.Equal(dataSet.Keys.Count(), dataSet.Count);
+        Assert.Same(dataSet[table], Assert.Single(dataSet.Values));
+        Assert.True(dataSet.ContainsKey(table));
+        Assert.True(dataSet.TryGetValue(table, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[table], value);
+    }
+
+    [Fact]
+    public void KeysFollowFirstGroupingOfEachTable()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([first, second, first])
+            );
+
+        Assert.Equal(2, dataSet.Count);
+        Assert.Same(first, dataSet.Keys.First());
+        Assert.Same(second, dataSet.Keys.Last());
+    }
+
+    [Fact]
     public void TryGetValueFindsSuppliedTable()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();

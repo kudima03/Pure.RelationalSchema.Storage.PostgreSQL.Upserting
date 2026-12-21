@@ -43,6 +43,8 @@ The key of every grouping, including one without rows, is checked when the table
 
 A table's command runs in one implicit transaction: when any of its statements fails, none of them is applied and the `PostgresException` is thrown from the member that triggered the execution. This is how foreign keys and unique indexes (as created by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`) are enforced: the statements are plain, and PostgreSQL's constraints decide the outcome. The package does not check them itself and does not cascade. A cell whose column does not belong to the table is rejected by PostgreSQL in the same way (`column … does not exist`). Commands of different tables are independent.
 
+Several outer groupings may name the same table (compared by `TableHash`). They are merged: the table appears once in the result, at the position of its first grouping, and its upserts are the upserts of all its groupings, in the supplied order. They run as one command, one `MERGE` per upsert, so a later upsert sees the effect of an earlier one and, for a row both of them match, the later one wins. The upserts are concatenated, never their rows: rows of two upserts that match the same stored row are not put into one `MERGE`, which PostgreSQL would reject (`21000`).
+
 The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. The indexer throws `KeyNotFoundException` for any other table (`ContainsKey` and `TryGetValue` return `false`). This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows`, `PostgreSqlStoredSchemaDataSetWithDeletedRows` and `PostgreSqlStoredSchemaDataSetWithUpdatedRows` from the Insertion, Deletion and Updating packages.
 
 This package covers upserts only. Creating the tables, reading rows, inserting, deleting and updating rows are handled by the related packages listed below. The tables must already exist with the hash-based names produced by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`. Schema, table and column identifiers are the first 63 hexadecimal characters of the hashes from `Pure.RelationalSchema.HashCodes`, not the model names. The caller owns the `IDbConnection`: it must be opened before use, and this package never disposes it.
@@ -73,7 +75,7 @@ The outer key is the table, the inner key is the key columns, and the inner elem
 - [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/2.0.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
 - [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/3.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
 - [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.1.0.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
-- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
+- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` and `Lookup` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
 
 ## Target Frameworks
 
@@ -235,7 +237,6 @@ internal sealed class TableUpserts : IGrouping<ITable, IGrouping<IEnumerable<ICo
 - **Values are inlined.** Values are written as quoted string literals with embedded single quotes doubled; backslashes are kept as they are (`standard_conforming_strings` is on by default). Values are not sent as parameters, so do not pass untrusted input.
 - **One statement per grouping.** Each grouping is one `MERGE` with all its rows in `VALUES`; a table's statements travel in one command, so a very large batch produces very large SQL text.
 - **Few checks of its own.** Only the key is checked (non-empty, columns of the table). Rows with missing cells, cells of other columns, two rows matching one stored row and constraint violations are reported by PostgreSQL when the table's command runs, not when the decorator is built.
-- **Supply each table once.** The groupings are keyed by `TableHash`; two groupings for the same table make the lookups (`this[]`, `ContainsKey`, `TryGetValue`, `Count`) throw. Put all upserts of a table into one grouping, as with Insertion, Deletion and Updating.
 - **Only supplied tables are exposed.** Tables of the wrapped dataset that have no grouping are not exposed by the result.
 
 ## Related packages

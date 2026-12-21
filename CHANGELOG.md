@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Moved to `Pure.Collections.Generic` 0.1.0-preview.4.0.0: the indexer of the result throws `KeyNotFoundException` instead of `NotSupportedException` for a table that is not among the supplied groupings.
 - Updated the dependencies to `Pure.Primitives` 4.1.0, `Pure.Primitives.String.Operations` 2.0.0, `Pure.Primitives.Choices` 2.0.0, `Pure.Primitives.Switches` 3.0.0, `Pure.Linq.Conditions` 0.1.0-preview.1.0.0, `Pure.RelationalSchema` 3.0.0, `Pure.RelationalSchema.Storage.Abstractions` 0.1.0-preview.4.3.0 and `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions` 0.1.0-preview.0.2.1.
 
+### Fixed
+
+- Several outer groupings for the same table are merged. Previously `this[]`, `ContainsKey`, `TryGetValue` and `Count` threw and enumeration exposed the table once per grouping (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member would have thrown `ArgumentException` and nothing would have been upserted). Now the table appears once, at the position of its first grouping, and the upserts of all its groupings run in the supplied order as one command, so for a row that two upserts match, the later one wins.
+
 ## [0.1.0-preview.0.1.1] - 2026-12-10
 
 ### Changed

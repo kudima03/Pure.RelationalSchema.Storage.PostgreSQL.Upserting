@@ -29,10 +29,16 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
                 IStoredTableDataSet
             >(
                 [
-                    .. rows.Select(group => new KeyValuePair<
+                    .. new Lookup<
+                        IGrouping<ITable, IGrouping<IEnumerable<IColumn>, IRow>>,
                         ITable,
-                        IStoredTableDataSet
+                        IGrouping<ITable, IGrouping<IEnumerable<IColumn>, IRow>>
                     >(
+                        rows,
+                        group => group.Key,
+                        group => group,
+                        table => new TableHash(table)
+                    ).Select(group => new KeyValuePair<ITable, IStoredTableDataSet>(
                         group.Key,
                         new PostgreSqlStoredTableDataSetWithUpsertedRows(
                             dataset[group.Key],
@@ -40,7 +46,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
                             new TrimmedHash(
                                 new HexString(new SchemaHash(dataset.Schema))
                             ),
-                            group
+                            group.SelectMany(upserts => upserts)
                         )
                     )),
                 ],

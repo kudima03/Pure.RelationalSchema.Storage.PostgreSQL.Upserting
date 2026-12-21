@@ -669,6 +669,119 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
         );
     }
 
+    [Fact]
+    public void LaterGroupingOfSameTableWins()
+    {
+        SeedUsers();
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture!.Users,
+                        new Upsert(
+                            [_fixture.Id],
+                            User("1", "First", "30", "true"),
+                            User("4", "Dave", "50", "true")
+                        )
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert(
+                            [_fixture.Id],
+                            User("1", "Second", "31", "false"),
+                            User("4", "Dave2", "51", "false")
+                        )
+                    ),
+                ]
+            )
+        );
+
+        Assert.Equal(
+            [
+                "1|Second|31|false",
+                "2|Bob|40|true",
+                "3|Carol|30|false",
+                "4|Dave2|51|false",
+            ],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void GroupingsOfSameTableRunInSuppliedOrderAndLoseNothing()
+    {
+        SeedUsers();
+        _fixture!.Seed(_fixture.Orders, ["1", "first"]);
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Id], User("4", "Dave", "50", "true")),
+                        new Upsert([_fixture.Id], User("2", "Robert", "40", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Orders,
+                        new Upsert([_fixture.OrderId], Order("1", "1st"))
+                    ),
+                    new TableUpserts(_fixture.Users),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Name], User("4", "Dave", "51", "false")),
+                        new Upsert([_fixture.Id], User("5", "Eve", "20", "true"))
+                    ),
+                ]
+            )
+        );
+
+        Assert.Equal(["1|1st"], _fixture.Stored(_fixture.Orders));
+        Assert.Equal(
+            [
+                "1|Alice|30|true",
+                "2|Robert|40|true",
+                "3|Carol|30|false",
+                "4|Dave|51|false",
+                "5|Eve|20|true",
+            ],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void FailingLaterGroupingOfSameTableRollsBackEarlierOne()
+    {
+        SeedUsers();
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture!.Users,
+                        new Upsert([_fixture.Id], User("1", "Changed", "30", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert(
+                            [_fixture.Id],
+                            User("2", "Twice", "40", "true"),
+                            User("2", "Twice", "40", "true")
+                        )
+                    ),
+                ]
+            );
+
+        _ = Assert.Throws<PostgresException>(() => dataSet[_fixture.Users].TableSchema);
+
+        Assert.Equal(
+            ["1|Alice|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
     public void Dispose()
     {
         _fixture?.Dispose();
