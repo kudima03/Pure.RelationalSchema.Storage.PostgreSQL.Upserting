@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using Pure.Collections.Generic;
 using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
@@ -96,11 +97,38 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
         return _tablesDatasets.ContainsKey(key);
     }
 
+    public bool Equals(PostgreSqlStoredSchemaDataSetWithUpsertedRows? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
+
     public bool TryGetValue(
         ITable key,
         [MaybeNullWhen(false)] out IStoredTableDataSet value
     )
     {
         return _tablesDatasets.TryGetValue(key, out value);
+    }
+
+    [SuppressMessage(
+        "CodeQuality",
+        "IDE0051",
+        Justification = "Replaces the generated PrintMembers, which reads the"
+            + " properties and would describe the table datasets, whose members run"
+            + " the upserts."
+    )]
+    private bool PrintMembers(StringBuilder builder)
+    {
+        throw new NotSupportedException();
     }
 }

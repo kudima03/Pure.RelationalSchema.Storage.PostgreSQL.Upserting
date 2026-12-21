@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Text;
 using Pure.Primitives.Abstractions.Bool;
 using Pure.Primitives.Abstractions.String;
 using Pure.Primitives.Bool;
@@ -57,21 +59,25 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpsertedRows : IStoredTab
         _upserting = new SemaphoreSlim(1, 1);
     }
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public ITable TableSchema =>
         Upserted().BoolValue
             ? _dataSet.TableSchema
             : throw new ArgumentException("Value was not upserted.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Type ElementType =>
         Upserted().BoolValue
             ? _dataSet.ElementType
             : throw new ArgumentException("Value was not upserted.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Expression Expression =>
         Upserted().BoolValue
             ? _dataSet.Expression
             : throw new ArgumentException("Value was not upserted.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public IQueryProvider Provider =>
         Upserted().BoolValue
             ? _dataSet.Provider
@@ -102,6 +108,32 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpsertedRows : IStoredTab
         {
             yield return rows.Current;
         }
+    }
+
+    public bool Equals(PostgreSqlStoredTableDataSetWithUpsertedRows? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
+
+    [SuppressMessage(
+        "CodeQuality",
+        "IDE0051",
+        Justification = "Replaces the generated PrintMembers, which reads the properties"
+            + " and so would run the upserts."
+    )]
+    private bool PrintMembers(StringBuilder builder)
+    {
+        throw new NotSupportedException();
     }
 
     private IBool Upserted()

@@ -13,6 +13,8 @@ PostgreSQL row upserting for the **Pure** relational schema ecosystem — `MERGE
 
 Asynchronous enumeration (`await foreach`, `ToArrayAsync`, …) runs the command with `ExecuteNonQueryAsync` when the connection is a `DbConnection` (such as `NpgsqlConnection`), on the first `MoveNextAsync`, and passes its `CancellationToken` to the command and then to the wrapped dataset's enumerator; over any other `IDbConnection` it runs the command synchronously. The other members (`TableSchema`, `ElementType`, `Expression`, `Provider`, `GetEnumerator`) run it synchronously. Whichever member runs it first, it runs once: a completed run is not repeated by any other member. A run that fails or is cancelled is not recorded, so the next access runs the command again (PostgreSQL has rolled the failed command back; inside an explicit transaction that the failure aborted, the retry fails as well until the transaction is rolled back).
 
+`ToString`, `GetHashCode` and `Equals` of the result and of its table datasets throw `NotSupportedException`, so string interpolation, logging and debugger displays never run the upserts; the members that run them are hidden from the debugger (`DebuggerBrowsable(Never)`).
+
 Each inner grouping is one upsert: its **key** is the columns that identify a stored row, and its **elements** are the rows to write. A sent row whose key cells equal the stored values of a row updates that row; any other sent row is inserted. Every inner grouping becomes one `MERGE` statement:
 
 ```sql
