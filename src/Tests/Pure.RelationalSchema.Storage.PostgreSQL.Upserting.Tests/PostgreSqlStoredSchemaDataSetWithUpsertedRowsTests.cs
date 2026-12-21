@@ -782,6 +782,111 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
         );
     }
 
+    [Fact]
+    public void LookupOfTableInSeveralRunsRunsThemInSuppliedOrder()
+    {
+        SeedUsers();
+        _fixture!.Seed(_fixture.Orders, ["1", "first"]);
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Id], User("1", "First", "30", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Orders,
+                        new Upsert([_fixture.OrderId], Order("1", "1st"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Name], User("1", "First", "31", "false"))
+                    ),
+                ]
+            );
+
+        _ = dataSet[_fixture.Users].TableSchema;
+
+        Assert.Equal(["1|first"], _fixture.Stored(_fixture.Orders));
+        Assert.Equal(
+            ["1|First|31|false", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void SeparatedRunsOfSameTableRunAsSeparateCommands()
+    {
+        SeedUsers();
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture!.Users,
+                        new Upsert([_fixture.Id], User("1", "Changed", "30", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Orders,
+                        new Upsert([_fixture.OrderId], Order("1", "1st"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert(
+                            [_fixture.Id],
+                            User("2", "Twice", "40", "true"),
+                            User("2", "Twice", "40", "true")
+                        )
+                    ),
+                ]
+            );
+
+        _ = dataSet.Values.ElementAt(0).TableSchema;
+        _ = dataSet.Values.ElementAt(1).TableSchema;
+        _ = Assert.Throws<PostgresException>(() =>
+            dataSet.Values.ElementAt(2).TableSchema
+        );
+
+        Assert.Equal(["1|1st"], _fixture.Stored(_fixture.Orders));
+        Assert.Equal(
+            ["1|Changed|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void RunsOfSameTableRunOnceThroughEnumerationAndLookup()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture!.Orders,
+                        new Upsert([_fixture.OrderId], Order("1", "upserted"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Id], User("1", "Alice", "30", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Orders,
+                        new Upsert([_fixture.OrderId], Order("2", "second"))
+                    ),
+                ]
+            );
+
+        Touch(dataSet);
+        _fixture.Seed(_fixture.Orders, ["1", "seeded"]);
+        _ = dataSet[_fixture.Orders].TableSchema;
+
+        Assert.Equal(
+            ["1|seeded", "1|upserted", "2|second"],
+            _fixture.Stored(_fixture.Orders)
+        );
+    }
+
     public void Dispose()
     {
         _fixture?.Dispose();

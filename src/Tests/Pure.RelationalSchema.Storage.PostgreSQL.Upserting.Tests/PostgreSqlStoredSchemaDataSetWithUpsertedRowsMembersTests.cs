@@ -93,7 +93,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsMembersTests
     }
 
     [Fact]
-    public void KeysFollowFirstGroupingOfEachTable()
+    public void SeparatedGroupingsOfSameTableStaySeparateEntries()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();
         ITable first = schema.Keys.Last();
@@ -105,9 +105,39 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsMembersTests
                 Upserts([first, second, first])
             );
 
-        Assert.Equal(2, dataSet.Count);
-        Assert.Same(first, dataSet.Keys.First());
-        Assert.Same(second, dataSet.Keys.Last());
+        Assert.Equal(3, dataSet.Count);
+        Assert.Equal(dataSet.Count, dataSet.Count);
+        Assert.Collection(
+            dataSet.Keys,
+            key => Assert.Same(first, key),
+            key => Assert.Same(second, key),
+            key => Assert.Same(first, key)
+        );
+        Assert.Equal(3, dataSet.Values.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(
+            dataSet.Values.Zip(dataSet.Select(x => x.Value)),
+            pair => Assert.Same(pair.First, pair.Second)
+        );
+    }
+
+    [Fact]
+    public void LookupOfTableInSeveralRunsGivesItsLastRun()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([first, second, first])
+            );
+
+        Assert.Same(dataSet.Values.Last(), dataSet[first]);
+        Assert.Same(dataSet.Values.ElementAt(1), dataSet[second]);
+        Assert.True(dataSet.ContainsKey(first));
+        Assert.True(dataSet.TryGetValue(first, out IStoredTableDataSet? value));
+        Assert.Same(dataSet.Values.Last(), value);
     }
 
     [Fact]
