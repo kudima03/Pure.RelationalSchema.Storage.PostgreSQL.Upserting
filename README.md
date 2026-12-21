@@ -13,6 +13,8 @@ PostgreSQL row upserting for the **Pure** relational schema ecosystem — `MERGE
 
 Asynchronous enumeration (`await foreach`, `ToArrayAsync`, …) runs the command with `ExecuteNonQueryAsync` when the connection is a `DbConnection` (such as `NpgsqlConnection`), on the first `MoveNextAsync`, and passes its `CancellationToken` to the command and then to the wrapped dataset's enumerator; over any other `IDbConnection` it runs the command synchronously. The other members (`TableSchema`, `ElementType`, `Expression`, `Provider`, `GetEnumerator`) run it synchronously. Whichever member runs it first, it runs once: a completed run is not repeated by any other member. A run that fails or is cancelled is not recorded, so the next access runs the command again (PostgreSQL has rolled the failed command back; inside an explicit transaction that the failure aborted, the retry fails as well until the transaction is rolled back).
 
+`ToString`, `GetHashCode` and `Equals` of the result and of its table datasets throw `NotSupportedException`, so string interpolation, logging and debugger displays never run the upserts; the members that run them are hidden from the debugger (`DebuggerBrowsable(Never)`).
+
 Each inner grouping is one upsert: its **key** is the columns that identify a stored row, and its **elements** are the rows to write. A sent row whose key cells equal the stored values of a row updates that row; any other sent row is inserted. Every inner grouping becomes one `MERGE` statement:
 
 ```sql
@@ -43,7 +45,9 @@ The key of every grouping, including one without rows, is checked when the table
 
 A table's command runs in one implicit transaction: when any of its statements fails, none of them is applied and the `PostgresException` is thrown from the member that triggered the execution. This is how foreign keys and unique indexes (as created by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`) are enforced: the statements are plain, and PostgreSQL's constraints decide the outcome. The package does not check them itself and does not cascade. A cell whose column does not belong to the table is rejected by PostgreSQL in the same way (`column … does not exist`). Commands of different tables are independent.
 
-The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows`, `PostgreSqlStoredSchemaDataSetWithDeletedRows` and `PostgreSqlStoredSchemaDataSetWithUpdatedRows` from the Insertion, Deletion and Updating packages.
+Outer groupings run in the supplied order. Adjacent groupings of the same table (compared by `TableHash`) are merged into one run: its upserts are those of the groupings, in order, sent as one command (one `MERGE` per upsert), so a later upsert sees the effect of an earlier one and, for a row both of them match, the later one wins. The upserts are concatenated, never their rows: rows of two upserts that match the same stored row are not put into one `MERGE`, which PostgreSQL would reject (`21000`). Groupings of a table that are separated by another table stay separate runs, so `[Orders, Users, Orders]` can upsert orders, then the users that later orders reference, then those orders. Enumeration, `Keys`, `Values` and `Count` have one entry per run, in the supplied order, so a table separated this way appears more than once; each entry runs only its own command, so reading the entries in order runs the commands in the supplied order. Each run is its own command and transaction. `this[]`, `ContainsKey` and `TryGetValue` know each table once: the table dataset they return runs every run of that table that has not run yet, in the supplied order (not the runs of other tables in between, so read the entries in order when one table depends on another). Entries and lookups share the commands, so each command runs once whichever of them reaches it first.
+
+The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. The indexer throws `KeyNotFoundException` for any other table (`ContainsKey` and `TryGetValue` return `false`). This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows`, `PostgreSqlStoredSchemaDataSetWithDeletedRows` and `PostgreSqlStoredSchemaDataSetWithUpdatedRows` from the Insertion, Deletion and Updating packages.
 
 This package covers upserts only. Creating the tables, reading rows, inserting, deleting and updating rows are handled by the related packages listed below. The tables must already exist with the hash-based names produced by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`. Schema, table and column identifiers are the first 63 hexadecimal characters of the hashes from `Pure.RelationalSchema.HashCodes`, not the model names. The caller owns the `IDbConnection`: it must be opened before use, and this package never disposes it.
 
@@ -63,17 +67,17 @@ The outer key is the table, the inner key is the key columns, and the inner elem
 
 ## Dependencies
 
-- [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.0) — provides `IPostgreSqlStoredSchemaDataSet`
-- [`Pure.RelationalSchema.Storage.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.Abstractions/tree/0.1.0-preview.4.2.0) — storage abstractions (`IStoredSchemaDataSet`, `IStoredTableDataSet`, `IRow`, `ICell`) that this package implements and consumes
-- [`Pure.RelationalSchema`](https://github.com/kudima03/Pure.RelationalSchema/tree/2.2.0) — the column types mapped to PostgreSQL type names for the casts
-- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/3.4.0) — hash codes used to derive PostgreSQL object names and to compare columns
+- [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.1) — provides `IPostgreSqlStoredSchemaDataSet`
+- [`Pure.RelationalSchema.Storage.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.Abstractions/tree/0.1.0-preview.4.3.0) — storage abstractions (`IStoredSchemaDataSet`, `IStoredTableDataSet`, `IRow`, `ICell`) that this package implements and consumes
+- [`Pure.RelationalSchema`](https://github.com/kudima03/Pure.RelationalSchema/tree/3.0.0) — the column types mapped to PostgreSQL type names for the casts
+- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/4.0.0) — hash codes used to derive PostgreSQL object names and to compare columns
 - [`Pure.Primitives.Abstractions`](https://github.com/kudima03/Pure.Primitives.Abstractions/tree/4.4.0) — base interfaces for primitive types (`IString`, `IBool`, etc.)
-- [`Pure.Primitives`](https://github.com/kudima03/Pure.Primitives/tree/3.8.0) — concrete primitive type implementations
-- [`Pure.Primitives.String.Operations`](https://github.com/kudima03/Pure.Primitives.String.Operations/tree/1.8.0) — string composition utilities used to build SQL statements
-- [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/1.4.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
-- [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/2.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
-- [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.0.4.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
-- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.3.1.0) — generic collection implementations (`OrderedDictionary` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
+- [`Pure.Primitives`](https://github.com/kudima03/Pure.Primitives/tree/4.1.0) — concrete primitive type implementations
+- [`Pure.Primitives.String.Operations`](https://github.com/kudima03/Pure.Primitives.String.Operations/tree/2.0.0) — string composition utilities used to build SQL statements
+- [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/2.0.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
+- [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/3.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
+- [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.1.0.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
+- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` and `Lookup` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
 
 ## Target Frameworks
 
@@ -235,7 +239,6 @@ internal sealed class TableUpserts : IGrouping<ITable, IGrouping<IEnumerable<ICo
 - **Values are inlined.** Values are written as quoted string literals with embedded single quotes doubled; backslashes are kept as they are (`standard_conforming_strings` is on by default). Values are not sent as parameters, so do not pass untrusted input.
 - **One statement per grouping.** Each grouping is one `MERGE` with all its rows in `VALUES`; a table's statements travel in one command, so a very large batch produces very large SQL text.
 - **Few checks of its own.** Only the key is checked (non-empty, columns of the table). Rows with missing cells, cells of other columns, two rows matching one stored row and constraint violations are reported by PostgreSQL when the table's command runs, not when the decorator is built.
-- **Supply each table once.** The groupings are keyed by `TableHash`; two groupings for the same table make the lookups (`this[]`, `ContainsKey`, `TryGetValue`, `Count`) throw. Put all upserts of a table into one grouping, as with Insertion, Deletion and Updating.
 - **Only supplied tables are exposed.** Tables of the wrapped dataset that have no grouping are not exposed by the result.
 
 ## Related packages

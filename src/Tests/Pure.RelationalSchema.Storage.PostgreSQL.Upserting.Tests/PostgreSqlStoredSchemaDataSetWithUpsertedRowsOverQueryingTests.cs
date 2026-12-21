@@ -161,6 +161,57 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsOverQueryingTe
     }
 
     [Fact]
+    public void InterleavedGroupingsRunInSuppliedOrderWhenEnumerated()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet = Seeded();
+
+        IPostgreSqlStoredSchemaDataSet withUpserted =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                dataSet,
+                [
+                    new TableUpserts(
+                        _orders,
+                        new Upsert(
+                            [_orderId],
+                            Row(Cell(_orderId, "10"), Cell(_orderUser, "2"))
+                        )
+                    ),
+                    new TableUpserts(
+                        _users,
+                        new Upsert(
+                            [_userId],
+                            Row(Cell(_userId, "3"), Cell(_userName, "Carol"))
+                        )
+                    ),
+                    new TableUpserts(
+                        _orders,
+                        new Upsert(
+                            [_orderId],
+                            Row(Cell(_orderId, "12"), Cell(_orderUser, "3"))
+                        )
+                    ),
+                ]
+            );
+
+        foreach (IStoredTableDataSet tableDataSet in withUpserted.Values)
+        {
+            _ = tableDataSet.TableSchema;
+        }
+
+        Assert.Equal(
+            ["10|2", "11|1", "12|3"],
+            dataSet[_orders]
+                .AsEnumerable()
+                .Select(row =>
+                    row.Cells[_orderId].Value.TextValue
+                    + "|"
+                    + row.Cells[_orderUser].Value.TextValue
+                )
+                .Order()
+        );
+    }
+
+    [Fact]
     public void WritesAndMatchesValuesOfEveryColumnType()
     {
         IEnumerable<KeyValuePair<IColumn, string>> values =

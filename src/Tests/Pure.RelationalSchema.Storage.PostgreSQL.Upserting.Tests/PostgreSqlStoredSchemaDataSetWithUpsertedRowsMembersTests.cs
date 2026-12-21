@@ -50,7 +50,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsMembersTests
         _ = Assert.Single(dataSet.Values);
         Assert.True(dataSet.ContainsKey(included));
         Assert.False(dataSet.ContainsKey(excluded));
-        _ = Assert.ThrowsAny<Exception>(() => dataSet[excluded]);
+        _ = Assert.Throws<KeyNotFoundException>(() => dataSet[excluded]);
     }
 
     [Fact]
@@ -70,6 +70,75 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsMembersTests
             dataSet.Values.Zip(dataSet.Select(x => x.Value)),
             pair => Assert.Same(pair.First, pair.Second)
         );
+    }
+
+    [Fact]
+    public void GroupingsOfSameTableBecomeOneEntry()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable table = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([table, table])
+            );
+
+        Assert.Same(table, Assert.Single(dataSet.Keys));
+        Assert.Equal(dataSet.Keys.Count(), dataSet.Count);
+        _ = Assert.Single(dataSet.Values);
+        Assert.True(dataSet.ContainsKey(table));
+        Assert.True(dataSet.TryGetValue(table, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[table], value);
+    }
+
+    [Fact]
+    public void SeparatedGroupingsOfSameTableStaySeparateEntries()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([first, second, first])
+            );
+
+        Assert.Equal(3, dataSet.Count);
+        Assert.Equal(dataSet.Count, dataSet.Count);
+        Assert.Collection(
+            dataSet.Keys,
+            key => Assert.Same(first, key),
+            key => Assert.Same(second, key),
+            key => Assert.Same(first, key)
+        );
+        Assert.Equal(3, dataSet.Values.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(
+            dataSet.Values.Zip(dataSet.Select(x => x.Value)),
+            pair => Assert.Same(pair.First, pair.Second)
+        );
+    }
+
+    [Fact]
+    public void LookupFindsTableOfSeveralRunsOnce()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                schema,
+                Upserts([first, second, first])
+            );
+
+        Assert.Same(dataSet[first], dataSet[first]);
+        Assert.All(dataSet.Values, value => Assert.NotSame(dataSet[first], value));
+        Assert.True(dataSet.ContainsKey(first));
+        Assert.True(dataSet.TryGetValue(first, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[first], value);
+        Assert.Equal(ExistingRowsCount, dataSet[first].AsEnumerable().Count());
     }
 
     [Fact]

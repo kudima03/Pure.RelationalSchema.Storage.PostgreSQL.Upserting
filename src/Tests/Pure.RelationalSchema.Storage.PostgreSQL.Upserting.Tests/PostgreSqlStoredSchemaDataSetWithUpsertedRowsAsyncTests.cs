@@ -230,6 +230,32 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsAsyncTests
         Assert.Empty(_fixture!.Stored(_fixture.Orders));
     }
 
+    [Fact]
+    public async Task AsynchronousEnumerationRunsSeparatedRunsOfTableInOrder()
+    {
+        IStoredTableDataSet orders = RenamingOrderAroundUsers(_fixture!.Connection);
+
+        _ = await orders.ToArrayAsync();
+        _ = await orders.ToArrayAsync();
+
+        Assert.Equal(["2|First"], _fixture.Stored(_fixture.Orders));
+        Assert.Empty(_fixture.Stored(_fixture.Users));
+    }
+
+    [Fact]
+    public async Task AsynchronousEnumerationOverNonDbConnectionRunsSeparatedRunsInOrder()
+    {
+        IStoredTableDataSet orders = RenamingOrderAroundUsers(
+            new NonDbConnection(_fixture!.Connection)
+        );
+
+        _ = await orders.ToArrayAsync();
+        _ = await orders.ToArrayAsync();
+
+        Assert.Equal(["2|First"], _fixture.Stored(_fixture.Orders));
+        Assert.Empty(_fixture.Stored(_fixture.Users));
+    }
+
     public void Dispose()
     {
         _fixture?.Dispose();
@@ -300,6 +326,39 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsAsyncTests
                 ),
             ]
         )[_fixture.Users];
+    }
+
+    /// <summary>
+    /// Inserts the order 1, then (after an upsert of another table) changes its id by
+    /// its note: the second run matches the order only after the first has run.
+    /// </summary>
+    private IStoredTableDataSet RenamingOrderAroundUsers(IDbConnection connection)
+    {
+        return new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+            new FakeStoredSchemaDataSet(_fixture!.Schema, connection, _ => []),
+            [
+                new TableUpserts(
+                    _fixture.Orders,
+                    new Upsert([_fixture.OrderId], Order("1", "First"))
+                ),
+                new TableUpserts(
+                    _fixture.Users,
+                    new Upsert(
+                        [_fixture.Id],
+                        Row(
+                            Cell(_fixture.Id, "1"),
+                            Cell(_fixture.Name, "Alice"),
+                            Cell(_fixture.Age, "30"),
+                            Cell(_fixture.Active, "true")
+                        )
+                    )
+                ),
+                new TableUpserts(
+                    _fixture.Orders,
+                    new Upsert([_fixture.Note], Order("2", "First"))
+                ),
+            ]
+        )[_fixture.Orders];
     }
 
     private void Execute(string sql)

@@ -19,22 +19,22 @@
     <PackageProjectUrl>https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Upserting</PackageProjectUrl>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Pure.Collections.Generic" Version="0.1.0-preview.3.1.0" />
-    <PackageReference Include="Pure.Linq.Conditions" Version="0.1.0-preview.0.4.0" />
-    <PackageReference Include="Pure.Primitives" Version="3.8.0" />
+    <PackageReference Include="Pure.Collections.Generic" Version="0.1.0-preview.4.0.0" />
+    <PackageReference Include="Pure.Linq.Conditions" Version="0.1.0-preview.1.0.0" />
+    <PackageReference Include="Pure.Primitives" Version="4.1.0" />
     <PackageReference Include="Pure.Primitives.Abstractions" Version="4.4.0" />
-    <PackageReference Include="Pure.Primitives.Choices" Version="1.4.0" />
-    <PackageReference Include="Pure.Primitives.String.Operations" Version="1.8.0" />
-    <PackageReference Include="Pure.Primitives.Switches" Version="2.0.0" />
-    <PackageReference Include="Pure.RelationalSchema" Version="2.2.0" />
-    <PackageReference Include="Pure.RelationalSchema.HashCodes" Version="3.4.0" />
+    <PackageReference Include="Pure.Primitives.Choices" Version="2.0.0" />
+    <PackageReference Include="Pure.Primitives.String.Operations" Version="2.0.0" />
+    <PackageReference Include="Pure.Primitives.Switches" Version="3.0.0" />
+    <PackageReference Include="Pure.RelationalSchema" Version="3.0.0" />
+    <PackageReference Include="Pure.RelationalSchema.HashCodes" Version="4.0.0" />
     <PackageReference
       Include="Pure.RelationalSchema.Storage.Abstractions"
-      Version="0.1.0-preview.4.2.0"
+      Version="0.1.0-preview.4.3.0"
     />
     <PackageReference
       Include="Pure.RelationalSchema.Storage.PostgreSQL.Abstractions"
-      Version="0.1.0-preview.0.2.0"
+      Version="0.1.0-preview.0.2.1"
     />
   </ItemGroup>
   <ItemGroup>
