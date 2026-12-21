@@ -43,7 +43,7 @@ The key of every grouping, including one without rows, is checked when the table
 
 A table's command runs in one implicit transaction: when any of its statements fails, none of them is applied and the `PostgresException` is thrown from the member that triggered the execution. This is how foreign keys and unique indexes (as created by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`) are enforced: the statements are plain, and PostgreSQL's constraints decide the outcome. The package does not check them itself and does not cascade. A cell whose column does not belong to the table is rejected by PostgreSQL in the same way (`column … does not exist`). Commands of different tables are independent.
 
-The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows`, `PostgreSqlStoredSchemaDataSetWithDeletedRows` and `PostgreSqlStoredSchemaDataSetWithUpdatedRows` from the Insertion, Deletion and Updating packages.
+The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. The indexer throws `KeyNotFoundException` for any other table (`ContainsKey` and `TryGetValue` return `false`). This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows`, `PostgreSqlStoredSchemaDataSetWithDeletedRows` and `PostgreSqlStoredSchemaDataSetWithUpdatedRows` from the Insertion, Deletion and Updating packages.
 
 This package covers upserts only. Creating the tables, reading rows, inserting, deleting and updating rows are handled by the related packages listed below. The tables must already exist with the hash-based names produced by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`. Schema, table and column identifiers are the first 63 hexadecimal characters of the hashes from `Pure.RelationalSchema.HashCodes`, not the model names. The caller owns the `IDbConnection`: it must be opened before use, and this package never disposes it.
 
@@ -63,17 +63,17 @@ The outer key is the table, the inner key is the key columns, and the inner elem
 
 ## Dependencies
 
-- [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.0) — provides `IPostgreSqlStoredSchemaDataSet`
-- [`Pure.RelationalSchema.Storage.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.Abstractions/tree/0.1.0-preview.4.2.0) — storage abstractions (`IStoredSchemaDataSet`, `IStoredTableDataSet`, `IRow`, `ICell`) that this package implements and consumes
-- [`Pure.RelationalSchema`](https://github.com/kudima03/Pure.RelationalSchema/tree/2.2.0) — the column types mapped to PostgreSQL type names for the casts
-- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/3.4.0) — hash codes used to derive PostgreSQL object names and to compare columns
+- [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.1) — provides `IPostgreSqlStoredSchemaDataSet`
+- [`Pure.RelationalSchema.Storage.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.Abstractions/tree/0.1.0-preview.4.3.0) — storage abstractions (`IStoredSchemaDataSet`, `IStoredTableDataSet`, `IRow`, `ICell`) that this package implements and consumes
+- [`Pure.RelationalSchema`](https://github.com/kudima03/Pure.RelationalSchema/tree/3.0.0) — the column types mapped to PostgreSQL type names for the casts
+- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/4.0.0) — hash codes used to derive PostgreSQL object names and to compare columns
 - [`Pure.Primitives.Abstractions`](https://github.com/kudima03/Pure.Primitives.Abstractions/tree/4.4.0) — base interfaces for primitive types (`IString`, `IBool`, etc.)
-- [`Pure.Primitives`](https://github.com/kudima03/Pure.Primitives/tree/3.8.0) — concrete primitive type implementations
-- [`Pure.Primitives.String.Operations`](https://github.com/kudima03/Pure.Primitives.String.Operations/tree/1.8.0) — string composition utilities used to build SQL statements
-- [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/1.4.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
-- [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/2.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
-- [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.0.4.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
-- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.3.1.0) — generic collection implementations (`OrderedDictionary` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
+- [`Pure.Primitives`](https://github.com/kudima03/Pure.Primitives/tree/4.1.0) — concrete primitive type implementations
+- [`Pure.Primitives.String.Operations`](https://github.com/kudima03/Pure.Primitives.String.Operations/tree/2.0.0) — string composition utilities used to build SQL statements
+- [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/2.0.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
+- [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/3.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
+- [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.1.0.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
+- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
 
 ## Target Frameworks
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Moved to `Pure.RelationalSchema.HashCodes` 4.0.0, whose hash values differ from 3.4.0. The schema, table and column names derived from them change, so tables created under the old names are no longer found: recompute persisted hashes and rename or recreate the tables (see `Pure.RelationalSchema.Storage.PostgreSQL.Migration`). Every package that shares the tables (Creation, Querying, Insertion, Deletion, Updating) must use the same hash version.
+- **Breaking:** Moved to `Pure.Collections.Generic` 0.1.0-preview.4.0.0: the indexer of the result throws `KeyNotFoundException` instead of `NotSupportedException` for a table that is not among the supplied groupings.
+- Updated the dependencies to `Pure.Primitives` 4.1.0, `Pure.Primitives.String.Operations` 2.0.0, `Pure.Primitives.Choices` 2.0.0, `Pure.Primitives.Switches` 3.0.0, `Pure.Linq.Conditions` 0.1.0-preview.1.0.0, `Pure.RelationalSchema` 3.0.0, `Pure.RelationalSchema.Storage.Abstractions` 0.1.0-preview.4.3.0 and `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions` 0.1.0-preview.0.2.1.
+
 ## [0.1.0-preview.0.1.1] - 2026-12-10
 
 ### Changed
