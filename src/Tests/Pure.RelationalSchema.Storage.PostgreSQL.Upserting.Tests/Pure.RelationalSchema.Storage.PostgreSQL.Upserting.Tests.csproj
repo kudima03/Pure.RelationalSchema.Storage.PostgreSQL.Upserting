@@ -16,15 +16,15 @@
     <PackageReference Include="Pure.RelationalSchema.Storage" Version="0.1.0-preview.9.0.0" />
     <PackageReference
       Include="Pure.RelationalSchema.Storage.PostgreSQL.Creation"
-      Version="0.1.0-preview.1.0.0"
+      Version="0.1.0-preview.2.0.0"
     />
     <PackageReference
       Include="Pure.RelationalSchema.Storage.PostgreSQL.Insertion"
-      Version="0.1.0-preview.1.0.0"
+      Version="0.1.0-preview.2.0.0"
     />
     <PackageReference
       Include="Pure.RelationalSchema.Storage.PostgreSQL.Querying"
-      Version="0.1.0-preview.0.10.0"
+      Version="0.1.0-preview.1.0.0"
     />
     <PackageReference Include="System.Linq.Async" Version="7.0.1" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
