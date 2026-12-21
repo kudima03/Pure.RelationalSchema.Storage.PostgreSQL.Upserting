@@ -856,6 +856,38 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
     }
 
     [Fact]
+    public void EntryOfLaterRunRunsOnlyItsOwnCommand()
+    {
+        SeedUsers();
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+                Stored(),
+                [
+                    new TableUpserts(
+                        _fixture!.Users,
+                        new Upsert([_fixture.Id], User("1", "First", "30", "true"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Orders,
+                        new Upsert([_fixture.OrderId], Order("1", "1st"))
+                    ),
+                    new TableUpserts(
+                        _fixture.Users,
+                        new Upsert([_fixture.Id], User("2", "Robert", "40", "true"))
+                    ),
+                ]
+            );
+
+        _ = dataSet.Values.Last().TableSchema;
+
+        Assert.Empty(_fixture.Stored(_fixture.Orders));
+        Assert.Equal(
+            ["1|Alice|30|true", "2|Robert|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
     public void RunsOfSameTableRunOnceThroughEnumerationAndLookup()
     {
         IPostgreSqlStoredSchemaDataSet dataSet =

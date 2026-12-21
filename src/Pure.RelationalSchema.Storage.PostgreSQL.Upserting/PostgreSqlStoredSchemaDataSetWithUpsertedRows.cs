@@ -3,6 +3,7 @@ using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Pure.Collections.Generic;
+using Pure.Primitives.Abstractions.String;
 using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Schema;
@@ -16,7 +17,7 @@ namespace Pure.RelationalSchema.Storage.PostgreSQL.Upserting;
 public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
     : IPostgreSqlStoredSchemaDataSet
 {
-    private readonly IEnumerable<KeyValuePair<ITable, IStoredTableDataSet>> _runsDatasets;
+    private readonly IReadOnlyCollection<KeyValuePair<ITable, IStoredTableDataSet>> _runs;
 
     private readonly IReadOnlyDictionary<ITable, IStoredTableDataSet> _tablesDatasets;
 
@@ -25,39 +26,101 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
         IEnumerable<IGrouping<ITable, IGrouping<IEnumerable<IColumn>, IRow>>> rows
     )
         : this(
+            dataset,
+            new TrimmedHash(new HexString(new SchemaHash(dataset.Schema))),
+            rows
+        )
+    { }
+
+    private PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+        IPostgreSqlStoredSchemaDataSet dataset,
+        IString schemaName,
+        IEnumerable<IGrouping<ITable, IGrouping<IEnumerable<IColumn>, IRow>>> rows
+    )
+        : this(
+            dataset,
+            [
+                .. new MergedAdjacentGroupings<IGrouping<IEnumerable<IColumn>, IRow>>(
+                    rows
+                ).Select(run => new KeyValuePair<ITable, OnceExecutedStatements>(
+                    run.Key,
+                    new OnceExecutedStatements(
+                        dataset.Connection,
+                        run.Value
+                            // The key is checked even when the grouping has no rows.
+                            .Where(upsert =>
+                                new KeyOfTable(
+                                    new NonEmptyKey(upsert.Key),
+                                    dataset[run.Key].TableSchema
+                                ).Any()
+                            )
+                            .Where(upsert => upsert.Any())
+                            .Select(upsert => new MergeStatement(
+                                dataset[run.Key].TableSchema,
+                                schemaName,
+                                upsert
+                            ))
+                    )
+                )),
+            ]
+        )
+    { }
+
+    private PostgreSqlStoredSchemaDataSetWithUpsertedRows(
+        IPostgreSqlStoredSchemaDataSet dataset,
+        IReadOnlyCollection<KeyValuePair<ITable, OnceExecutedStatements>> runs
+    )
+        : this(
             dataset.Schema,
             [
-                .. new TableDataSetsOfRuns(
-                    dataset,
-                    new TrimmedHash(new HexString(new SchemaHash(dataset.Schema))),
-                    new AdjacentTableUpsertsRuns(rows)
-                ),
+                .. runs.Select(run => new KeyValuePair<ITable, IStoredTableDataSet>(
+                    run.Key,
+                    new PostgreSqlStoredTableDataSetWithUpsertedRows(
+                        dataset[run.Key],
+                        [run.Value]
+                    )
+                )),
             ],
+            new OrderedDictionary<
+                KeyValuePair<ITable, IStoredTableDataSet>,
+                ITable,
+                IStoredTableDataSet
+            >(
+                [
+                    .. new Lookup<
+                        KeyValuePair<ITable, OnceExecutedStatements>,
+                        ITable,
+                        OnceExecutedStatements
+                    >(
+                        runs,
+                        run => run.Key,
+                        run => run.Value,
+                        table => new TableHash(table)
+                    ).Select(table => new KeyValuePair<ITable, IStoredTableDataSet>(
+                        table.Key,
+                        new PostgreSqlStoredTableDataSetWithUpsertedRows(
+                            dataset[table.Key],
+                            [.. table]
+                        )
+                    )),
+                ],
+                pair => pair.Key,
+                pair => pair.Value,
+                table => new TableHash(table)
+            ),
             dataset.Connection
         )
     { }
 
     private PostgreSqlStoredSchemaDataSetWithUpsertedRows(
         ISchema schema,
-        IEnumerable<KeyValuePair<ITable, IStoredTableDataSet>> runsDatasets,
+        IReadOnlyCollection<KeyValuePair<ITable, IStoredTableDataSet>> runs,
+        IReadOnlyDictionary<ITable, IStoredTableDataSet> tablesDatasets,
         IDbConnection connection
     )
     {
-        _runsDatasets = runsDatasets;
-        _tablesDatasets = new OrderedDictionary<
-            IGrouping<ITable, IStoredTableDataSet>,
-            ITable,
-            IStoredTableDataSet
-        >(
-            new Lookup<
-                KeyValuePair<ITable, IStoredTableDataSet>,
-                ITable,
-                IStoredTableDataSet
-            >(runsDatasets, pair => pair.Key, pair => pair.Value, table => new TableHash(table)),
-            group => group.Key,
-            group => group.Last(),
-            table => new TableHash(table)
-        );
+        _runs = runs;
+        _tablesDatasets = tablesDatasets;
         Connection = connection;
         Schema = schema;
     }
@@ -66,18 +129,18 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
 
     public IStoredTableDataSet this[ITable key] => _tablesDatasets[key];
 
-    public IEnumerable<ITable> Keys => _runsDatasets.Select(pair => pair.Key);
+    public IEnumerable<ITable> Keys => _runs.Select(run => run.Key);
 
     public IEnumerable<IStoredTableDataSet> Values =>
-        _runsDatasets.Select(pair => pair.Value);
+        _runs.Select(run => run.Value);
 
     public ISchema Schema { get; }
 
-    public int Count => _runsDatasets.Count();
+    public int Count => _runs.Count;
 
     public IEnumerator<KeyValuePair<ITable, IStoredTableDataSet>> GetEnumerator()
     {
-        return _runsDatasets.GetEnumerator();
+        return _runs.GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()

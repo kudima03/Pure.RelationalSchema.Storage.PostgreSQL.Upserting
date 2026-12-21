@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Several outer groupings for the same table no longer collide. Previously `this[]`, `ContainsKey`, `TryGetValue` and `Count` threw and enumeration exposed the table once per grouping (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member would have thrown `ArgumentException` and nothing would have been upserted). Groupings run in the supplied order: adjacent groupings of a table are merged into one command, in which the later upsert wins for a row two upserts match, and groupings separated by another table stay separate entries, so an upsert that references rows of the table in between still works. The lookups (`this[]`, `ContainsKey`, `TryGetValue`) give the table's last run, which runs its earlier runs first.
+- Several outer groupings for the same table no longer collide. Previously `this[]`, `ContainsKey`, `TryGetValue` and `Count` threw and enumeration exposed the table once per grouping (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member would have thrown `ArgumentException` and nothing would have been upserted). Groupings run in the supplied order. Adjacent groupings of a table are merged into one command, in which the later upsert wins for a row two upserts match. Groupings separated by another table stay separate entries with their own command, so an upsert that references rows of the table in between still works when the entries are read in order. The lookups (`this[]`, `ContainsKey`, `TryGetValue`) return a table dataset that runs all commands of that table in order, sharing them with the entries so each runs once.
 
 ## [0.1.0-preview.0.1.1] - 2026-12-10
 
