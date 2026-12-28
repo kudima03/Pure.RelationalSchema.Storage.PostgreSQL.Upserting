@@ -176,6 +176,61 @@ public sealed record KeyAndColumnsTests
         );
     }
 
+    [Fact]
+    public void CellsInColumnOrderFollowColumns()
+    {
+        Assert.Equal(
+            [
+                ["a", "1"],
+                ["b", "2"],
+            ],
+            new CellsInColumnOrder(
+                [
+                    Row(Cell(First, "a"), Cell(Second, "1")),
+                    Row(Cell(Second, "2"), Cell(First, "b")),
+                ],
+                [First, Second]
+            ).Select(cells => cells.Select(cell => cell.Value.Value.TextValue))
+        );
+    }
+
+    [Fact]
+    public void CellsInColumnOrderMatchColumnsByContent()
+    {
+        IColumn copy = new Column(new String("Second"), new IntColumnType());
+
+        KeyValuePair<IColumn, ICell> cell = Assert.Single(
+            Assert.Single(new CellsInColumnOrder([Row(Cell(Second, "1"))], [copy]))
+        );
+
+        Assert.Equal("1", cell.Value.Value.TextValue);
+    }
+
+    [Fact]
+    public void CellsInColumnOrderThrowOnRowWithoutCellOfColumn()
+    {
+        ArgumentException exception = Assert.Throws<ArgumentException>(() =>
+            new CellsInColumnOrder([Row(Cell(First, "a"))], [First, Second])
+                .SelectMany(cells => cells)
+                .ToArray()
+        );
+
+        Assert.Equal(
+            "An upserted row has no cell for a column of another row of its grouping.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public void CellsInColumnOrderEnumerateRowsNonGenerically()
+    {
+        _ = Assert.Single(
+            new NonGenericItems(
+                new CellsInColumnOrder([Row(Cell(First, "a"))], [First])
+            ).Cast<IEnumerable<KeyValuePair<IColumn, ICell>>>()
+        );
+    }
+
     private static KeyValuePair<IColumn, ICell> Cell(IColumn column, string value)
     {
         return new KeyValuePair<IColumn, ICell>(column, new Cell(new String(value)));

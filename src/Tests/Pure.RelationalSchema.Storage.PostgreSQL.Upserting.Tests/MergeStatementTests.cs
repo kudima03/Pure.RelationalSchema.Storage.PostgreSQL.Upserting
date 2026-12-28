@@ -139,7 +139,28 @@ public sealed record MergeStatementTests
     }
 
     [Fact]
-    public void ListsEveryColumnOfRowsOnceAndWritesCellsAsSupplied()
+    public void WritesCellsOfEveryRowInOrderOfColumns()
+    {
+        MergeStatement statement = new MergeStatement(
+            new String(TableName),
+            new String(SchemaName),
+            [First],
+            [
+                Row(Cell(First, "a"), Cell(Second, "1"), Cell(Third, "false")),
+                Row(Cell(Third, "true"), Cell(First, "b"), Cell(Second, "2")),
+            ]
+        );
+
+        Assert.Contains(
+            "USING (VALUES ('a'::text, '1'::integer, 'false'::boolean), "
+                + "('b'::text, '2'::integer, 'true'::boolean)) "
+                + $"AS s(\"{Hash(First)}\", \"{Hash(Second)}\", \"{Hash(Third)}\") ON",
+            statement.TextValue
+        );
+    }
+
+    [Fact]
+    public void RowsOfDifferentColumnsThrow()
     {
         MergeStatement statement = new MergeStatement(
             new String(TableName),
@@ -147,16 +168,11 @@ public sealed record MergeStatementTests
             [First],
             [
                 Row(Cell(First, "a"), Cell(Second, "1")),
-                Row(Cell(First, "b"), Cell(Third, "true"), Cell(Second, "2")),
+                Row(Cell(First, "b"), Cell(Third, "true")),
             ]
         );
 
-        Assert.Contains(
-            "USING (VALUES ('a'::text, '1'::integer), "
-                + "('b'::text, 'true'::boolean, '2'::integer)) "
-                + $"AS s(\"{Hash(First)}\", \"{Hash(Second)}\", \"{Hash(Third)}\") ON",
-            statement.TextValue
-        );
+        _ = Assert.Throws<ArgumentException>(() => statement.TextValue);
     }
 
     [Fact]
