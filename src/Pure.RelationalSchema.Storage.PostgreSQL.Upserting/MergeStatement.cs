@@ -108,17 +108,19 @@ internal sealed record MergeStatement : IString
                                 new CommaString(),
                                 new WhitespaceString()
                             ),
-                            _rows.Select(row => new WrappedString(
-                                new LeftRoundBracketString(),
-                                new JoinedString(
-                                    new ConcatenatedString(
-                                        new CommaString(),
-                                        new WhitespaceString()
+                            new CellsInColumnOrder(_rows, _columns).Select(
+                                cells => new WrappedString(
+                                    new LeftRoundBracketString(),
+                                    new JoinedString(
+                                        new ConcatenatedString(
+                                            new CommaString(),
+                                            new WhitespaceString()
+                                        ),
+                                        cells.Select(cell => new TypedLiteral(cell))
                                     ),
-                                    row.Cells.Select(cell => new TypedLiteral(cell))
-                                ),
-                                new RightRoundBracketString()
-                            ))
+                                    new RightRoundBracketString()
+                                )
+                            )
                         )
                     ),
                     new RightRoundBracketString()

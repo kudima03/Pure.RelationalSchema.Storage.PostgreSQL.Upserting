@@ -5,6 +5,13 @@ All notable changes to `Pure.RelationalSchema.Storage.PostgreSQL.Upserting` are 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Rows of one grouping that list their cells in different orders are stored in the right columns. Previously the cells of each row were written in that row's own order under the column list of the first row, so values went into the wrong columns (silently, when the types were compatible), and the wrong stored row could be matched when a key column was among them.
+- Rows of one grouping with cells for different columns throw `ArgumentException` before anything of the table's command is sent. Previously the command was sent and PostgreSQL rejected it with a `PostgresException` about the lengths of the lists.
+
 ## [0.1.0-preview.1.0.0] - 2026-12-21
 
 ### Changed

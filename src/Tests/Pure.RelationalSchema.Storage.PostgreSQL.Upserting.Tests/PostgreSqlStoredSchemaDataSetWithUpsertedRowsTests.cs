@@ -291,27 +291,91 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
     }
 
     [Fact]
-    public void RowWithFewerCellsFailsAndRollsBackTable()
+    public void InsertsRowsListingCellsInDifferentOrders()
+    {
+        Touch(
+            Upserting(
+                _fixture!.Users,
+                new Upsert(
+                    [_fixture.Id],
+                    OrderedRow(
+                        Cell(_fixture.Id, "1"),
+                        Cell(_fixture.Name, "Alice"),
+                        Cell(_fixture.Age, "30"),
+                        Cell(_fixture.Active, "true")
+                    ),
+                    OrderedRow(
+                        Cell(_fixture.Age, "40"),
+                        Cell(_fixture.Name, "Bob"),
+                        Cell(_fixture.Id, "2"),
+                        Cell(_fixture.Active, "false")
+                    )
+                )
+            )
+        );
+
+        Assert.Equal(
+            ["1|Alice|30|true", "2|Bob|40|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void UpdatesRowsListingCellsInDifferentOrders()
+    {
+        _fixture!.Seed(
+            _fixture.Users,
+            ["1", "Alice", "30", "true"],
+            ["2", "Bob", "40", "true"]
+        );
+
+        Touch(
+            Upserting(
+                _fixture.Users,
+                new Upsert(
+                    [_fixture.Id],
+                    OrderedRow(
+                        Cell(_fixture.Id, "1"),
+                        Cell(_fixture.Name, "Alicia"),
+                        Cell(_fixture.Age, "31"),
+                        Cell(_fixture.Active, "false")
+                    ),
+                    OrderedRow(
+                        Cell(_fixture.Age, "41"),
+                        Cell(_fixture.Name, "Robert"),
+                        Cell(_fixture.Id, "2"),
+                        Cell(_fixture.Active, "false")
+                    )
+                )
+            )
+        );
+
+        Assert.Equal(
+            ["1|Alicia|31|false", "2|Robert|41|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void RowWithFewerCellsThrowsAndLeavesTableUntouched()
     {
         SeedUsers();
         IPostgreSqlStoredSchemaDataSet dataSet = Upserting(
             _fixture!.Users,
+            new Upsert([_fixture.Id], User("1", "Changed", "30", "true")),
             new Upsert(
                 [_fixture.Id],
-                User("1", "Changed", "30", "true"),
+                User("2", "Changed", "40", "true"),
                 Row(
-                    Cell(_fixture.Id, "2"),
-                    Cell(_fixture.Name, "Robert"),
+                    Cell(_fixture.Id, "3"),
+                    Cell(_fixture.Name, "Caroline"),
                     Cell(_fixture.Active, "true")
                 )
             )
         );
 
-        PostgresException exception = Assert.Throws<PostgresException>(() =>
-            Touch(dataSet)
-        );
+        _ = Assert.Throws<ArgumentException>(() => Touch(dataSet));
 
-        Assert.Equal(PostgresErrorCodes.SyntaxError, exception.SqlState);
         Assert.Equal(
             ["1|Alice|30|true", "2|Bob|40|true", "3|Carol|30|false"],
             _fixture.Stored(_fixture.Users)
@@ -953,6 +1017,20 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
     {
         return new Row(
             new Dictionary<KeyValuePair<IColumn, ICell>, IColumn, ICell>(
+                cells,
+                x => x.Key,
+                x => x.Value,
+                x => new ColumnHash(x)
+            )
+        );
+    }
+
+    private static IRow OrderedRow(
+        params IEnumerable<KeyValuePair<IColumn, ICell>> cells
+    )
+    {
+        return new Row(
+            new OrderedDictionary<KeyValuePair<IColumn, ICell>, IColumn, ICell>(
                 cells,
                 x => x.Key,
                 x => x.Value,
