@@ -5,6 +5,12 @@ All notable changes to `Pure.RelationalSchema.Storage.PostgreSQL.Upserting` are 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Building the `MERGE` statement of a grouping hashes each distinct column once, whatever the number of rows, and enumerates the rows once. Previously the hash of a column was computed about 23 times for every cell, which took almost all of the time. Columns are told apart by name and type name, from which `ColumnHash` is computed; the statement text does not change.
+
 ## [0.1.0-preview.1.0.1] - 2026-12-28
 
 ### Fixed

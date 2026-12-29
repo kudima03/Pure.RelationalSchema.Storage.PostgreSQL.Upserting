@@ -175,6 +175,85 @@ public sealed record MergeStatementTests
         _ = Assert.Throws<ArgumentException>(() => statement.TextValue);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(100)]
+    public void HashesEachDistinctColumnOnceWhateverTheNumberOfRows(int rows)
+    {
+        int hashes = 0;
+
+        // Every row and the key have their own instances of the same two columns. The
+        // cells are keyed by reference, so the rows themselves hash nothing.
+        IColumn Column(string name)
+        {
+            return new Column(
+                new HashCountedString(name, () => hashes++),
+                new StringColumnType()
+            );
+        }
+
+        MergeStatement statement = new MergeStatement(
+            new String(TableName),
+            new String(SchemaName),
+            [Column("First")],
+            [
+                .. Enumerable
+                    .Range(0, rows)
+                    .Select(_ => new Row(
+                        new Dictionary<IColumn, ICell>(
+                            ReferenceEqualityComparer.Instance
+                        )
+                        {
+                            [Column("First")] = new Cell(new String("a")),
+                            [Column("Second")] = new Cell(new String("b")),
+                        }
+                    )),
+            ]
+        );
+
+        Assert.NotEmpty(statement.TextValue);
+        Assert.Equal(2, hashes);
+    }
+
+    [Fact]
+    public void EnumeratesRowsOnce()
+    {
+        int enumerations = 0;
+
+        MergeStatement statement = new MergeStatement(
+            new String(TableName),
+            new String(SchemaName),
+            [First],
+            new EnumerationCountedRows(
+                [
+                    Row(Cell(First, "a"), Cell(Second, "1")),
+                    Row(Cell(First, "b"), Cell(Second, "2")),
+                ],
+                () => enumerations++
+            )
+        );
+
+        Assert.NotEmpty(statement.TextValue);
+        Assert.Equal(1, enumerations);
+    }
+
+    [Fact]
+    public void ComparesKeyColumnThatNoRowHasCellFor()
+    {
+        MergeStatement statement = new MergeStatement(
+            new String(TableName),
+            new String(SchemaName),
+            [Third],
+            [Row(Cell(First, "a"))]
+        );
+
+        Assert.Contains(
+            $"AS s(\"{Hash(First)}\") ON t.\"{Hash(Third)}\" = s.\"{Hash(Third)}\" WHEN",
+            statement.TextValue
+        );
+    }
+
     [Fact]
     public void EscapesSingleQuotesInValues()
     {
@@ -351,10 +430,11 @@ public sealed record MergeStatementTests
     }
 
     [Fact]
-    public void TypedLiteralCastsEscapedValueToTypeOfColumn()
+    public void TypedLiteralCastsEscapedValueToType()
     {
         TypedLiteral literal = new TypedLiteral(
-            Cell(new Column(new String("At"), new DateTimeColumnType()), "it's")
+            new String("it's"),
+            new PostgreSqlColumnTypeName(new DateTimeColumnType())
         );
 
         Assert.Equal("'it''s'::timestamp", literal.TextValue);
@@ -363,7 +443,7 @@ public sealed record MergeStatementTests
     [Fact]
     public void TypedLiteralEnumeratesCharactersOfText()
     {
-        TypedLiteral literal = new TypedLiteral(Cell(Second, "1"));
+        TypedLiteral literal = new TypedLiteral(new String("1"), new String("integer"));
 
         Assert.Equal("'1'::integer", Text(literal));
     }
@@ -371,7 +451,10 @@ public sealed record MergeStatementTests
     [Fact]
     public void TypedLiteralEnumeratesCharactersOfTextNonGenerically()
     {
-        IEnumerable literal = new TypedLiteral(Cell(Third, "true"));
+        IEnumerable literal = new TypedLiteral(
+            new String("true"),
+            new String("boolean")
+        );
 
         Assert.Equal("'true'::boolean", Text(new NonGenericItems(literal).Cast<IChar>()));
     }
@@ -406,7 +489,10 @@ public sealed record MergeStatementTests
     [Fact]
     public void AliasedColumnNamePrefixesQuotedNameWithAlias()
     {
-        AliasedColumnName name = new AliasedColumnName(new String("s"), First);
+        AliasedColumnName name = new AliasedColumnName(
+            new String("s"),
+            new QuotedColumnName(First)
+        );
 
         Assert.Equal($"s.\"{Hash(First)}\"", name.TextValue);
     }
@@ -414,7 +500,10 @@ public sealed record MergeStatementTests
     [Fact]
     public void AliasedColumnNameEnumeratesCharactersOfText()
     {
-        AliasedColumnName name = new AliasedColumnName(new String("t"), First);
+        AliasedColumnName name = new AliasedColumnName(
+            new String("t"),
+            new QuotedColumnName(First)
+        );
 
         Assert.Equal($"t.\"{Hash(First)}\"", Text(name));
     }
@@ -422,7 +511,10 @@ public sealed record MergeStatementTests
     [Fact]
     public void AliasedColumnNameEnumeratesCharactersOfTextNonGenerically()
     {
-        IEnumerable name = new AliasedColumnName(new String("t"), Third);
+        IEnumerable name = new AliasedColumnName(
+            new String("t"),
+            new QuotedColumnName(Third)
+        );
 
         Assert.Equal(
             $"t.\"{Hash(Third)}\"",

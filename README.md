@@ -39,9 +39,9 @@ Every column is created `NOT NULL`, so the comparisons are exact. Matching works
 - Groupings run one after another in the supplied order, so a later grouping sees the effect of an earlier one, and a table may receive several groupings with different keys.
 - A grouping without rows is skipped, but its key is still checked. Nothing is executed when a table has no rows to upsert.
 
-The column list is every column that a row of the grouping has a cell for, and each row's cells are written in the order of that list (matched by `ColumnHash`), so the order in which a row's `Cells` enumerate them does not matter. All rows of a grouping must have cells for the same columns: a row without a cell for a column that another row of the grouping has throws `ArgumentException` when the table's command is built, before anything of that command is sent. A column that no row has a cell for is left out of the statement: a matched row keeps its stored value, and an inserted row violates `NOT NULL`.
+The column list is every column that a row of the grouping has a cell for, and each row's cells are written in the order of that list (matched by column name and type), so the order in which a row's `Cells` enumerate them does not matter. All rows of a grouping must have cells for the same columns: a row without a cell for a column that another row of the grouping has throws `ArgumentException` when the table's command is built, before anything of that command is sent. A column that no row has a cell for is left out of the statement: a matched row keeps its stored value, and an inserted row violates `NOT NULL`.
 
-The key of every grouping, including one without rows, is checked when the table's command is built, on first access: an empty key would turn into `ON TRUE` and overwrite every stored row, and a key column that is not a column of the table (compared by `ColumnHash`) would be rejected by PostgreSQL; both throw `ArgumentException` before anything is sent.
+The key of every grouping, including one without rows, is checked when the table's command is built, on first access: an empty key would turn into `ON TRUE` and overwrite every stored row, and a key column that is not a column of the table (compared by name and type) would be rejected by PostgreSQL; both throw `ArgumentException` before anything is sent.
 
 A table's command runs in one implicit transaction: when any of its statements fails, none of them is applied and the `PostgresException` is thrown from the member that triggered the execution. This is how foreign keys and unique indexes (as created by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`) are enforced: the statements are plain, and PostgreSQL's constraints decide the outcome. The package does not check them itself and does not cascade. A cell whose column does not belong to the table is rejected by PostgreSQL in the same way (`column … does not exist`). Commands of different tables are independent.
 
@@ -70,14 +70,14 @@ The outer key is the table, the inner key is the key columns, and the inner elem
 - [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.1) — provides `IPostgreSqlStoredSchemaDataSet`
 - [`Pure.RelationalSchema.Storage.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.Abstractions/tree/0.1.0-preview.4.3.0) — storage abstractions (`IStoredSchemaDataSet`, `IStoredTableDataSet`, `IRow`, `ICell`) that this package implements and consumes
 - [`Pure.RelationalSchema`](https://github.com/kudima03/Pure.RelationalSchema/tree/3.0.0) — the column types mapped to PostgreSQL type names for the casts
-- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/4.0.0) — hash codes used to derive PostgreSQL object names and to compare columns
+- [`Pure.RelationalSchema.HashCodes`](https://github.com/kudima03/Pure.RelationalSchema.HashCodes/tree/4.0.0) — hash codes used to derive PostgreSQL object names and to compare tables
 - [`Pure.Primitives.Abstractions`](https://github.com/kudima03/Pure.Primitives.Abstractions/tree/4.4.0) — base interfaces for primitive types (`IString`, `IBool`, etc.)
 - [`Pure.Primitives`](https://github.com/kudima03/Pure.Primitives/tree/4.1.0) — concrete primitive type implementations
 - [`Pure.Primitives.String.Operations`](https://github.com/kudima03/Pure.Primitives.String.Operations/tree/2.0.0) — string composition utilities used to build SQL statements
 - [`Pure.Primitives.Choices`](https://github.com/kudima03/Pure.Primitives.Choices/tree/2.0.0) — `StringChoice`, used to write `DO NOTHING` when the key covers every column
 - [`Pure.Primitives.Switches`](https://github.com/kudima03/Pure.Primitives.Switches/tree/3.0.0) — `StringSwitch`, used to map column types to PostgreSQL type names
 - [`Pure.Linq.Conditions`](https://github.com/kudima03/Pure.Linq.Conditions/tree/0.1.0-preview.1.0.0) — `EmptyCondition`, which tells whether a key or the columns to set are empty
-- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` and `Lookup` keyed by `TableHash`, `Lookup` keyed by `ColumnHash`)
+- [`Pure.Collections.Generic`](https://github.com/kudima03/Pure.Collections.Generic/tree/0.1.0-preview.4.0.0) — generic collection implementations (`OrderedDictionary` and `Lookup` keyed by `TableHash`, `Array`)
 
 ## Target Frameworks
 
