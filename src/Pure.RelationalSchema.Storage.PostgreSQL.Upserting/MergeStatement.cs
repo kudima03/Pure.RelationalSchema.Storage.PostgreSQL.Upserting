@@ -24,8 +24,6 @@ internal sealed record MergeStatement : IString
 
     private readonly IEnumerable<IRow> _rows;
 
-    private readonly IEnumerable<IColumn> _columns;
-
     private readonly IString _target;
 
     private readonly IString _source;
@@ -54,7 +52,6 @@ internal sealed record MergeStatement : IString
             schemaName,
             key,
             rows,
-            new ColumnsOfRows(rows),
             new String("t"),
             new String("s")
         )
@@ -65,7 +62,6 @@ internal sealed record MergeStatement : IString
         IString schemaName,
         IEnumerable<IColumn> key,
         IEnumerable<IRow> rows,
-        IEnumerable<IColumn> columns,
         IString target,
         IString source
     )
@@ -74,13 +70,45 @@ internal sealed record MergeStatement : IString
         _schemaName = schemaName;
         _key = key;
         _rows = rows;
-        _columns = columns;
         _target = target;
         _source = source;
     }
 
-    public string TextValue =>
-        new ConcatenatedString(
+    public string TextValue
+    {
+        get
+        {
+            IReadOnlyCollection<IRow> rows = [.. _rows];
+
+            return Text(rows, [.. new ColumnsOfRows(rows)], [.. _key]);
+        }
+    }
+
+    public IEnumerator<IChar> GetEnumerator()
+    {
+        return TextValue.Select(x => new Char(x)).GetEnumerator();
+    }
+
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        return GetEnumerator();
+    }
+
+    private string Text(
+        IReadOnlyCollection<IRow> rows,
+        IReadOnlyCollection<IColumn> columns,
+        IReadOnlyCollection<IColumn> key
+    )
+    {
+        QuotedColumnNames names = new QuotedColumnNames(columns.Concat(key));
+        IReadOnlyCollection<IString> typeNames =
+        [
+            .. columns.Select(column => new String(
+                new PostgreSqlColumnTypeName(column.Type).TextValue
+            )),
+        ];
+
+        return new ConcatenatedString(
             new WhitespaceJoinedString(
                 new String("MERGE INTO"),
                 new JoinedString(
@@ -108,7 +136,7 @@ internal sealed record MergeStatement : IString
                                 new CommaString(),
                                 new WhitespaceString()
                             ),
-                            new CellsInColumnOrder(_rows, _columns).Select(
+                            new CellsInColumnOrder(rows, columns).Select(
                                 cells => new WrappedString(
                                     new LeftRoundBracketString(),
                                     new JoinedString(
@@ -116,7 +144,13 @@ internal sealed record MergeStatement : IString
                                             new CommaString(),
                                             new WhitespaceString()
                                         ),
-                                        cells.Select(cell => new TypedLiteral(cell))
+                                        cells.Zip(
+                                            typeNames,
+                                            (cell, typeName) => new TypedLiteral(
+                                                cell.Value.Value,
+                                                typeName
+                                            )
+                                        )
                                     ),
                                     new RightRoundBracketString()
                                 )
@@ -135,7 +169,7 @@ internal sealed record MergeStatement : IString
                                 new CommaString(),
                                 new WhitespaceString()
                             ),
-                            _columns.Select(column => new QuotedColumnName(column))
+                            columns.Select(column => names[column])
                         ),
                         new RightRoundBracketString()
                     )
@@ -143,15 +177,15 @@ internal sealed record MergeStatement : IString
                 new String("ON"),
                 new JoinedString(
                     new WrappedString(new WhitespaceString(), new String("AND")),
-                    _key.Select(column => new WhitespaceJoinedString(
-                        new AliasedColumnName(_target, column),
+                    key.Select(column => new WhitespaceJoinedString(
+                        new AliasedColumnName(_target, names[column]),
                         new EqualsSignString(),
-                        new AliasedColumnName(_source, column)
+                        new AliasedColumnName(_source, names[column])
                     ))
                 ),
                 new String("WHEN MATCHED THEN"),
                 new StringChoice(
-                    new EmptyCondition<IColumn>(new ColumnsOutsideOfKey(_columns, _key)),
+                    new EmptyCondition<IColumn>(new ColumnsOutsideOfKey(columns, key)),
                     new String("DO NOTHING"),
                     new WhitespaceJoinedString(
                         new String("UPDATE SET"),
@@ -160,11 +194,11 @@ internal sealed record MergeStatement : IString
                                 new CommaString(),
                                 new WhitespaceString()
                             ),
-                            new ColumnsOutsideOfKey(_columns, _key).Select(
+                            new ColumnsOutsideOfKey(columns, key).Select(
                                 column => new WhitespaceJoinedString(
-                                    new QuotedColumnName(column),
+                                    names[column],
                                     new EqualsSignString(),
-                                    new AliasedColumnName(_source, column)
+                                    new AliasedColumnName(_source, names[column])
                                 )
                             )
                         )
@@ -175,7 +209,7 @@ internal sealed record MergeStatement : IString
                     new LeftRoundBracketString(),
                     new JoinedString(
                         new ConcatenatedString(new CommaString(), new WhitespaceString()),
-                        _columns.Select(column => new QuotedColumnName(column))
+                        columns.Select(column => names[column])
                     ),
                     new RightRoundBracketString()
                 ),
@@ -184,21 +218,15 @@ internal sealed record MergeStatement : IString
                     new LeftRoundBracketString(),
                     new JoinedString(
                         new ConcatenatedString(new CommaString(), new WhitespaceString()),
-                        _columns.Select(column => new AliasedColumnName(_source, column))
+                        columns.Select(column => new AliasedColumnName(
+                            _source,
+                            names[column]
+                        ))
                     ),
                     new RightRoundBracketString()
                 )
             ),
             new SemicolonString()
         ).TextValue;
-
-    public IEnumerator<IChar> GetEnumerator()
-    {
-        return TextValue.Select(x => new Char(x)).GetEnumerator();
-    }
-
-    IEnumerator IEnumerable.GetEnumerator()
-    {
-        return GetEnumerator();
     }
 }

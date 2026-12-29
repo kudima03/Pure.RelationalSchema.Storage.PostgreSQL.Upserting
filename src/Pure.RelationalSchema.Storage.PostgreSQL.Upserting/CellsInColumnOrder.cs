@@ -1,7 +1,5 @@
 using System.Collections;
-using Pure.Collections.Generic;
 using Pure.RelationalSchema.Abstractions.Column;
-using Pure.RelationalSchema.HashCodes;
 using Pure.RelationalSchema.Storage.Abstractions;
 
 namespace Pure.RelationalSchema.Storage.PostgreSQL.Upserting;
@@ -26,7 +24,13 @@ internal sealed record CellsInColumnOrder
 
     public IEnumerator<IEnumerable<KeyValuePair<IColumn, ICell>>> GetEnumerator()
     {
-        IReadOnlyCollection<IColumn> columns = [.. _columns];
+        IReadOnlyCollection<KeyValuePair<ColumnIdentity, IColumn>> columns =
+        [
+            .. _columns.Select(column => new KeyValuePair<ColumnIdentity, IColumn>(
+                new ColumnIdentity(column),
+                column
+            )),
+        ];
 
         return _rows.Select(row => Cells(row, columns)).GetEnumerator();
     }
@@ -38,18 +42,17 @@ internal sealed record CellsInColumnOrder
 
     private static IEnumerable<KeyValuePair<IColumn, ICell>> Cells(
         IRow row,
-        IEnumerable<IColumn> columns
+        IEnumerable<KeyValuePair<ColumnIdentity, IColumn>> columns
     )
     {
-        IReadOnlyDictionary<IColumn, ICell> cells = new Dictionary<
-            KeyValuePair<IColumn, ICell>,
-            IColumn,
-            ICell
-        >(row.Cells, cell => cell.Key, cell => cell.Value, column => new ColumnHash(column));
+        IReadOnlyDictionary<ColumnIdentity, ICell> cells = row.Cells.ToDictionary(
+            cell => new ColumnIdentity(cell.Key),
+            cell => cell.Value
+        );
 
         return columns.Select(column =>
-            cells.TryGetValue(column, out ICell? cell)
-                ? new KeyValuePair<IColumn, ICell>(column, cell)
+            cells.TryGetValue(column.Key, out ICell? cell)
+                ? new KeyValuePair<IColumn, ICell>(column.Value, cell)
                 : throw new ArgumentException(
                     "An upserted row has no cell for a column of another row of its"
                         + " grouping."

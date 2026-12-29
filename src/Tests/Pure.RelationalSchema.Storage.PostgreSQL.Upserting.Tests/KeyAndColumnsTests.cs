@@ -128,6 +128,20 @@ public sealed record KeyAndColumnsTests
     }
 
     [Fact]
+    public void ColumnsOfRowsMatchColumnsByContent()
+    {
+        IColumn copy = new Column(new String("First"), new StringColumnType());
+        IColumn other = new Column(new String("First"), new IntColumnType());
+
+        Assert.Equal(
+            [First, other],
+            new ColumnsOfRows(
+                [Row(Cell(First, "a")), Row(Cell(copy, "b"), Cell(other, "1"))]
+            )
+        );
+    }
+
+    [Fact]
     public void ColumnsOfRowsIsEmptyWithoutRows()
     {
         Assert.Empty(new ColumnsOfRows([]));
@@ -229,6 +243,22 @@ public sealed record KeyAndColumnsTests
                 new CellsInColumnOrder([Row(Cell(First, "a"))], [First])
             ).Cast<IEnumerable<KeyValuePair<IColumn, ICell>>>()
         );
+    }
+
+    [Fact]
+    public void MaterializedUpsertEnumeratesRowsOnceOnFirstAccess()
+    {
+        int enumerations = 0;
+        IRow row = Row(Cell(First, "a"));
+        MaterializedUpsert upsert = new MaterializedUpsert(
+            new Upsert([First], new EnumerationCountedRows([row], () => enumerations++))
+        );
+
+        Assert.Equal(0, enumerations);
+        Assert.Equal([First], upsert.Key);
+        Assert.Same(row, Assert.Single(upsert));
+        Assert.Same(row, Assert.Single(new NonGenericItems(upsert)));
+        Assert.Equal(1, enumerations);
     }
 
     private static KeyValuePair<IColumn, ICell> Cell(IColumn column, string value)

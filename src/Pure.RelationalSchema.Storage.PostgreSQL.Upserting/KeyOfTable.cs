@@ -1,8 +1,6 @@
 using System.Collections;
-using Pure.Collections.Generic;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Table;
-using Pure.RelationalSchema.HashCodes;
 
 namespace Pure.RelationalSchema.Storage.PostgreSQL.Upserting;
 
@@ -20,14 +18,11 @@ internal sealed record KeyOfTable : IEnumerable<IColumn>
 
     public IEnumerator<IColumn> GetEnumerator()
     {
-        ILookup<IColumn, IColumn> columns = new Lookup<IColumn, IColumn, IColumn>(
-            _table.Columns,
-            column => column,
-            column => column,
-            column => new ColumnHash(column)
-        );
+        IReadOnlySet<ColumnIdentity> columns = _table
+            .Columns.Select(column => new ColumnIdentity(column))
+            .ToHashSet();
 
-        return _key.All(columns.Contains)
+        return _key.All(column => columns.Contains(new ColumnIdentity(column)))
             ? _key.GetEnumerator()
             : throw new ArgumentException(
                 "A key column of upserted rows is not a column of their table."

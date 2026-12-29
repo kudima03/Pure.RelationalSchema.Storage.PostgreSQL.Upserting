@@ -65,6 +65,34 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRowsTests
     }
 
     [Fact]
+    public void EnumeratesRowsOnce()
+    {
+        int enumerations = 0;
+
+        Touch(
+            Upserting(
+                _fixture!.Users,
+                new Upsert(
+                    [_fixture.Id],
+                    new EnumerationCountedRows(
+                        [
+                            User("1", "Alice", "30", "true"),
+                            User("2", "Bob", "40", "false"),
+                        ],
+                        () => enumerations++
+                    )
+                )
+            )
+        );
+
+        Assert.Equal(1, enumerations);
+        Assert.Equal(
+            ["1|Alice|30|true", "2|Bob|40|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
     public void MatchesCompositeKey()
     {
         SeedUsers();

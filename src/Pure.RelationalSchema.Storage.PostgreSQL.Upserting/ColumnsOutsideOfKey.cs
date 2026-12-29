@@ -1,7 +1,5 @@
 using System.Collections;
-using Pure.Collections.Generic;
 using Pure.RelationalSchema.Abstractions.Column;
-using Pure.RelationalSchema.HashCodes;
 
 namespace Pure.RelationalSchema.Storage.PostgreSQL.Upserting;
 
@@ -19,14 +17,13 @@ internal sealed record ColumnsOutsideOfKey : IEnumerable<IColumn>
 
     public IEnumerator<IColumn> GetEnumerator()
     {
-        ILookup<IColumn, IColumn> key = new Lookup<IColumn, IColumn, IColumn>(
-            _key,
-            column => column,
-            column => column,
-            column => new ColumnHash(column)
-        );
+        IReadOnlySet<ColumnIdentity> key = _key
+            .Select(column => new ColumnIdentity(column))
+            .ToHashSet();
 
-        return _columns.Where(column => !key.Contains(column)).GetEnumerator();
+        return _columns
+            .Where(column => !key.Contains(new ColumnIdentity(column)))
+            .GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()

@@ -54,6 +54,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpsertedRows
                                     dataset[run.Key].TableSchema
                                 ).Any()
                             )
+                            .Select(upsert => new MaterializedUpsert(upsert))
                             .Where(upsert => upsert.Any())
                             .Select(upsert => new MergeStatement(
                                 dataset[run.Key].TableSchema,
